@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useUserStore } from '@base/stores/user'
 import { useMapStore } from '@base/stores/map'
 import type { MapType, Feature } from '@base/stores/types/store'
@@ -9,6 +9,8 @@ import { useSolutionsStore } from '../stores/solutions'
 import { useContributionsStore } from '../stores/contributions'
 import { useAuthStore } from '../stores/auth'
 import { useIsMobile } from '../composables/useIsMobile'
+import type { UploadItem } from '../stores/types/contribution'
+import type { MediaDetail } from '../stores/types/store'
 
 // Map store
 const userStore = useUserStore()
@@ -30,7 +32,7 @@ const mobileView = ref<MobileView>('map')
 const selectedMobileFeature = ref<Feature | null>(null)
 const projectCardState = ref<'expanded' | 'full'>('expanded')
 
-// "Share a Project" contribute flow. On mobile it's the "More" nav view; on
+// "Share a Case" contribute flow. On mobile it's the "More" nav view; on
 // desktop it opens from the ➕ toolbar button (showContribute).
 const pickingContributeLocation = ref(false)
 const contributeCoordinate = ref<[number, number] | null>(null)
@@ -105,12 +107,15 @@ function onContributePicked(coordinate: [number, number]) {
   pickingContributeLocation.value = false
 }
 
-// The "Share a Project" wizard submits a new map entry. Persist it exactly
+// The "Share a Case" wizard submits a new map entry. Persist it exactly
 // like a desktop add: a pending userSolutions pin + its media, plus the private
 // contact info. Best-effort — the wizard already shows its thank-you screen.
+const contributeUpload = reactive({ sending: false, progress: 0, failed: [] as string[] })
+
 async function onContributeSubmit(payload: any) {
   if (!payload?.coordinate)
     return
+  Object.assign(contributeUpload, { sending: true, progress: 0, failed: [] })
   try {
     // Upload the wizard's files FIRST so their URLs can be written onto the entry
     // at creation (the entry doc is admin-only to update afterwards). They become
@@ -122,11 +127,11 @@ async function onContributeSubmit(payload: any) {
     // said "2" while both slides showed the same picture (issue #42). Identity
     // is name + size + lastModified — what the browser gives us for free.
     const seenFiles = new Set<string>()
-    const allFiles: File[] = [
+    const voice: File[] = [...(f.voiceExample || []), ...(f.voiceWhy || [])]
+    const allFiles: UploadItem[] = [
       ...(f.media || []),
-      ...(f.voiceExample || []),
-      ...(f.voiceWhy || []),
-    ].filter((file: File) => {
+      ...voice.map(file => ({ file, caption: '', credit: '' })),
+    ].filter(({ file }: UploadItem) => {
       const key = `${file.name}|${file.size}|${file.lastModified}`
       if (seenFiles.has(key))
         return false
@@ -134,37 +139,50 @@ async function onContributeSubmit(payload: any) {
       return true
     })
     const photos: string[] = []
+    const videos: string[] = []
     const audio: string[] = []
+    const mediaDetails: MediaDetail[] = []
     if (allFiles.length) {
       const slug = (payload.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30)
       const folder = `entry_${slug || 'untitled'}_${Math.floor(Math.random() * 100000)}`
-      for (const file of allFiles) {
+      const totalBytes = allFiles.reduce((sum, { file }) => sum + file.size, 0) || 1
+      let doneBytes = 0
+      for (const { file, caption, credit } of allFiles) {
         try {
-          const m = await contributionsStore.uploadFile(folder, file)
+          const m = await contributionsStore.uploadFile(folder, file, (percent) => {
+            contributeUpload.progress = Math.round((doneBytes + file.size * percent / 100) / totalBytes * 100)
+          })
           // Only real images go in photos — every photos consumer renders an
-          // <img>, so a voice note (or any future kind) must not land there.
-          if (m.kind === 'audio')
-            audio.push(m.url)
-          else if (m.kind === 'image')
-            photos.push(m.url)
+          // <img>, so a voice note or a video must not land there.
+          const list = { audio, video: videos, image: photos }[m.kind]
+          list.push(m.url)
+          if (caption.trim() || credit.trim())
+            mediaDetails.push({ url: m.url, caption: caption.trim(), credit: credit.trim() })
         }
         catch (e) {
           console.warn('Could not upload entry file:', e)
+          contributeUpload.failed.push(file.name)
         }
+        doneBytes += file.size
       }
     }
 
     const stringId = await solutionsStore.addSolution({
       title: payload.title,
       primaryTag: payload.primaryTag,
+      secondaryTags: payload.secondaryTags,
       location: payload.location,
       coordinate: payload.coordinate,
       shortDesc: (payload.example || '').slice(0, 140),
       description: payload.example || '',
       mncConnection: payload.why || '',
       date: payload.date || '',
+      links: payload.links,
       photos,
+      videos,
       audio,
+      mediaDetails,
+      mediaRightsConfirmed: payload.mediaRights,
     })
 
     // Personal contact info goes to the admin-only collection, never the pin.
@@ -178,6 +196,9 @@ async function onContributeSubmit(payload: any) {
   }
   catch (e) {
     console.warn('Could not persist entry from the research flow:', e)
+  }
+  finally {
+    contributeUpload.sending = false
   }
 }
 
@@ -312,12 +333,15 @@ onMounted(() => {
         @info="showOnboarding = true"
       />
 
-      <!-- "Share a Project" wizard on desktop (same flow as mobile's "More"
+      <!-- "Share a Case" wizard on desktop (same flow as mobile's "More"
            tab), opened from the ➕ toolbar button. -->
       <MobileContributeFlow
         v-if="!isMobile && showContribute"
         v-show="!pickingContributeLocation"
         :picked-coordinate="contributeCoordinate"
+        :sending="contributeUpload.sending"
+        :progress="contributeUpload.progress"
+        :failed-uploads="contributeUpload.failed"
         @pick-location="startContributePick"
         @set-location="contributeCoordinate = $event"
         @close="closeDesktopContribute"
@@ -351,6 +375,9 @@ onMounted(() => {
           v-if="mobileView === 'more'"
           v-show="!pickingContributeLocation"
           :picked-coordinate="contributeCoordinate"
+          :sending="contributeUpload.sending"
+          :progress="contributeUpload.progress"
+          :failed-uploads="contributeUpload.failed"
           @pick-location="startContributePick"
           @set-location="contributeCoordinate = $event"
           @close="closeContribute"

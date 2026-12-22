@@ -1,55 +1,36 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
+import { maxUploadMb } from '../../composables/caseForm'
+import type { UploadItem } from '../../stores/types/contribution'
 
 /**
- * Front-end-only file dropzone used by the mobile "Join Our Research" flow.
- *
- * It collects File objects into a v-model array and shows them as removable
- * chips — nothing is uploaded anywhere yet (persistence is intentionally
- * deferred until the submission content model is finalized).
+ * File dropzone of the "Share a Case" wizard. Collects the picked files, with a
+ * caption and a credit for each image/video, into a v-model array. Nothing is
+ * uploaded here — the parent does that on submit.
  */
-const props = withDefaults(defineProps<{
-  modelValue: File[]
-  // Comma-separated MIME/extension hints passed to the native input.
-  accept?: string
-  // Small grey helper line under the prompt.
-  hint?: string
-  maxSizeMb?: number
-}>(), {
-  // storage.rules only allows image/* and audio/* — PDF would pass here and
-  // then fail the Storage write, so it is deliberately not accepted.
-  accept: 'image/*,audio/*',
-  hint: '',
-  maxSizeMb: 10,
-})
+const props = defineProps<{ modelValue: UploadItem[] }>()
+const emit = defineEmits<{
+  'update:modelValue': [items: UploadItem[]]
+}>()
 
 const { t } = useI18n()
 
-const emit = defineEmits<{
-  'update:modelValue': [files: File[]]
-}>()
+// The media types storage.rules accepts.
+const ACCEPT = ['image/', 'video/', 'audio/']
 
 const inputEl = ref<HTMLInputElement | null>(null)
 const isDragging = ref(false)
 const error = ref('')
 
 function isAllowed(file: File): boolean {
-  if (file.size > props.maxSizeMb * 1024 * 1024) {
-    error.value = t('fileUpload.tooLarge', { name: file.name, max: props.maxSizeMb })
+  if (!ACCEPT.some(type => file.type.startsWith(type))) {
+    error.value = t('fileUpload.unsupported', { name: file.name })
     return false
   }
-  // Loose type check: the accept list is a hint, so we only reject obvious
-  // mismatches (e.g. a .txt) while staying permissive for images/pdf/video.
-  const allowed = props.accept.split(',').map(s => s.trim()).filter(Boolean)
-  const ok = allowed.some((a) => {
-    if (a.endsWith('/*'))
-      return file.type.startsWith(a.slice(0, -1))
-    if (a.startsWith('.'))
-      return file.name.toLowerCase().endsWith(a)
-    return file.type === a
-  })
-  if (!ok) {
-    error.value = t('fileUpload.unsupported', { name: file.name })
+  const max = maxUploadMb(file.type)
+  // storage.rules requires strictly less than the cap.
+  if (file.size >= max * 1024 * 1024) {
+    error.value = t('fileUpload.tooLarge', { name: file.name, max })
     return false
   }
   return true
@@ -59,7 +40,7 @@ function addFiles(fileList: FileList | null) {
   if (!fileList || fileList.length === 0)
     return
   error.value = ''
-  const accepted = Array.from(fileList).filter(isAllowed)
+  const accepted = Array.from(fileList).filter(isAllowed).map(file => ({ file, caption: '', credit: '' }))
   if (accepted.length)
     emit('update:modelValue', [...props.modelValue, ...accepted])
 }
@@ -76,11 +57,22 @@ function onDrop(event: DragEvent) {
   addFiles(event.dataTransfer?.files ?? null)
 }
 
-function removeFile(index: number) {
-  const next = [...props.modelValue]
-  next.splice(index, 1)
-  emit('update:modelValue', next)
+function updateItem(index: number, patch: Partial<UploadItem>) {
+  emit('update:modelValue', props.modelValue.map((item, i) => i === index ? { ...item, ...patch } : item))
 }
+
+function removeFile(index: number) {
+  emit('update:modelValue', props.modelValue.filter((_, i) => i !== index))
+}
+
+// Image previews, so it is clear which picture each caption belongs to.
+const previews = new Map<File, string>()
+function preview(file: File): string {
+  if (!previews.has(file))
+    previews.set(file, URL.createObjectURL(file))
+  return previews.get(file)!
+}
+onBeforeUnmount(() => previews.forEach(url => URL.revokeObjectURL(url)))
 
 function prettySize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
@@ -104,39 +96,66 @@ function prettySize(bytes: number): string {
       <p class="text-sm font-medium text-[#F26D6D]">
         {{ $t('fileUpload.prompt') }}
       </p>
-      <p class="mt-1 text-xs text-[#F2A3A3]">
-        {{ hint || $t('fileUpload.hint') }}
+      <p class="mt-1 text-xs text-gray-500">
+        {{ $t('fileUpload.hint') }}
       </p>
       <input
         ref="inputEl"
         type="file"
-        :accept="accept"
+        accept="image/*,video/*,audio/*"
         multiple
         class="hidden"
+        @click.stop
         @change="onSelect"
       >
     </div>
 
     <ul v-if="modelValue.length" class="mt-3 space-y-2">
       <li
-        v-for="(file, i) in modelValue"
-        :key="`${file.name}-${i}`"
-        class="flex items-center justify-between rounded-xl bg-[#FCEAEA] px-3 py-2"
+        v-for="(item, i) in modelValue"
+        :key="`${item.file.name}-${i}`"
+        class="rounded-xl bg-[#FCEAEA] px-3 py-2"
       >
-        <span class="flex min-w-0 items-center gap-2">
-          <UIcon name="i-heroicons-document" class="h-4 w-4 flex-shrink-0 text-[#FB6D6D]" />
-          <span class="truncate text-sm text-gray-700">{{ file.name }}</span>
-          <span class="flex-shrink-0 text-xs text-gray-400">{{ prettySize(file.size) }}</span>
-        </span>
-        <UButton
-          icon="i-heroicons-x-mark"
-          color="gray"
-          variant="ghost"
-          size="2xs"
-          :ui="{ rounded: 'rounded-full' }"
-          :aria-label="$t('fileUpload.removeFile')"
-          @click.stop="removeFile(i)"
-        />
+        <div class="flex items-center justify-between">
+          <span class="flex min-w-0 items-center gap-2">
+            <img
+              v-if="item.file.type.startsWith('image/')"
+              :src="preview(item.file)"
+              alt=""
+              class="h-12 w-12 flex-shrink-0 rounded-lg object-cover"
+            >
+            <UIcon
+              v-else
+              :name="item.file.type.startsWith('video/') ? 'i-heroicons-film' : 'i-heroicons-musical-note'"
+              class="h-5 w-5 flex-shrink-0 text-[#FB6D6D]"
+            />
+            <span class="truncate text-sm text-gray-700">{{ item.file.name }}</span>
+            <span class="flex-shrink-0 text-xs text-gray-500">{{ prettySize(item.file.size) }}</span>
+          </span>
+          <UButton
+            icon="i-heroicons-x-mark"
+            color="gray"
+            variant="ghost"
+            size="2xs"
+            :ui="{ rounded: 'rounded-full' }"
+            :aria-label="$t('fileUpload.removeFile')"
+            @click.stop="removeFile(i)"
+          />
+        </div>
+        <div v-if="!item.file.type.startsWith('audio/')" class="mt-2 space-y-1.5">
+          <UInput
+            :model-value="item.caption"
+            :placeholder="$t('fileUpload.caption')"
+            :aria-label="$t('fileUpload.caption')"
+            @update:model-value="updateItem(i, { caption: $event })"
+          />
+          <UInput
+            :model-value="item.credit"
+            :placeholder="$t('fileUpload.credit')"
+            :aria-label="$t('fileUpload.credit')"
+            @update:model-value="updateItem(i, { credit: $event })"
+          />
+        </div>
       </li>
     </ul>
 

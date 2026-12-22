@@ -90,6 +90,9 @@ service cloud.firestore {
         && data.comment.size() <= 2000
         && data.media is list
         && data.media.size() <= 10
+        // Source links; absent in documents sent by older clients.
+        && data.get('links', []) is list
+        && data.get('links', []).size() <= 10
         && data.userId is string
         // New submissions must be unapproved; only a moderator can approve.
         && data.approved == false

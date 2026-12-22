@@ -30,10 +30,6 @@ const props = defineProps({
     type: String,
     default: '',
   },
-  caption: {
-    type: [String, Array] as PropType<string | string[]>,
-    default: '',
-  },
   primaryTag: {
     type: String,
     default: '',
@@ -59,14 +55,6 @@ const props = defineProps({
 const emit = defineEmits(['click-expand', 'click-close', 'click-previous', 'click-next'])
 
 const { tagLabel } = useLocalizedEntry()
-
-const normalizedCaption = computed(() => {
-  if (Array.isArray(props.caption)) {
-    return props.caption[0] || ''
-  }
-
-  return props.caption
-})
 
 const formattedDate = computed(() => String(props.datePublished || ''))
 
@@ -136,7 +124,7 @@ const tagChipStyle = computed(() => ({
             v-else
             class="flex h-full w-full items-center justify-center px-2 text-center text-xs text-teal-700 dark:text-teal-300"
           >
-            {{ normalizedCaption || $t('quick.noImage') }}
+            {{ $t('quick.noImage') }}
           </div>
         </div>
       </div>

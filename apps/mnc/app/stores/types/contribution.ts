@@ -1,3 +1,12 @@
+import type { CaseLink } from '../../composables/caseForm'
+
+/** A file picked in the contribute wizard, with the text shown under it. */
+export interface UploadItem {
+  file: File
+  caption: string
+  credit: string
+}
+
 /**
  * A single piece of user-uploaded media attached to an MNC project.
  *
@@ -18,6 +27,10 @@ export interface MediaItem {
   contentType: string
   /** High-level kind, derived from the MIME type. */
   kind: 'image' | 'audio' | 'video'
+  /** What the image or video shows. */
+  caption?: string
+  /** Who made it / where it comes from. */
+  credit?: string
 }
 
 /**
@@ -35,8 +48,10 @@ export interface Contribution {
   projectId: string
   /** Optional free-text comment left by the uploader. */
   comment: string
-  /** Uploaded media items (images for now). */
+  /** Uploaded photos, videos and audio clips. */
   media: MediaItem[]
+  /** Source links (articles, videos, other references). */
+  links?: CaseLink[]
   /** Author id; "anonymous" until authentication is wired in. */
   userId: string
   /** ISO timestamp of when the contribution was created (from serverTimestamp). */

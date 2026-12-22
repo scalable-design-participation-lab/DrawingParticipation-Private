@@ -65,10 +65,12 @@
             <section class="space-y-5">
               <PhotoCarousel
                 :images="galleryImages"
-                :caption="captionText"
+                :details="mediaDetails"
                 :alt="title"
                 height="340px"
               />
+
+              <EntryVideos v-if="videos.length" :videos="videos" :details="mediaDetails" />
 
               <div v-if="audio.length" class="space-y-2 rounded-2xl bg-teal-50/70 p-4 dark:bg-teal-950/30">
                 <p class="text-xs font-semibold uppercase tracking-wide text-teal-700 dark:text-teal-400">
@@ -132,7 +134,7 @@
                     :key="i"
                     class="inline-flex items-center rounded-full bg-gray-100 px-3.5 py-1.5 text-sm text-gray-600 dark:bg-zinc-800 dark:text-gray-300"
                   >
-                    {{ tag }}
+                    {{ tagLabel(tag) }}
                   </span>
                 </div>
               </div>
@@ -229,34 +231,7 @@
                     {{ $t('detail.pending') }}
                   </span>
                 </div>
-                <div
-                  v-if="contribution.media.length"
-                  class="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3"
-                >
-                  <template v-for="(media, mediaIndex) in contribution.media" :key="mediaIndex">
-                    <audio
-                      v-if="media.kind === 'audio'"
-                      :src="media.url"
-                      controls
-                      class="col-span-full w-full"
-                    />
-                    <a
-                      v-else
-                      :href="media.url"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="block overflow-hidden rounded-lg bg-teal-50 dark:bg-teal-950/30"
-                    >
-                      <img
-                        :src="media.url"
-                        :alt="media.name"
-                        loading="lazy"
-                        decoding="async"
-                        class="h-28 w-full object-cover transition-transform duration-200 hover:scale-105"
-                      />
-                    </a>
-                  </template>
-                </div>
+                <ContributionMedia :contribution="contribution" class="mb-3 text-gray-600 dark:text-gray-300" />
                 <p v-if="contribution.comment" class="text-sm leading-6 text-gray-700 dark:text-gray-300">
                   {{ contribution.comment }}
                 </p>
@@ -291,6 +266,7 @@ import { useContributionsStore } from '../stores/contributions'
 import { useFilterStore } from '../stores/filter'
 import { useAuthStore } from '../stores/auth'
 import type { Contribution } from '../stores/types/contribution'
+import type { MediaDetail } from '../stores/types/store'
 import { categoryMeta } from '../composables/categoryMeta'
 
 interface Link {
@@ -303,7 +279,6 @@ interface Props {
   datePublished?: string | number
   location?: string
   imagePath?: string
-  caption?: string
   description?: string
   connection?: string
   primaryTag?: string
@@ -311,6 +286,9 @@ interface Props {
   links?: Link[]
   // All photo paths for this project; rendered as a carousel.
   photos?: string[]
+  videos?: string[]
+  // Caption + credit per photo/video.
+  mediaDetails?: MediaDetail[]
   // Voice notes recorded with the entry; rendered as audio players.
   audio?: string[]
   // Stable MNC project id (mncData.json `string_id`). Used to load and save
@@ -323,13 +301,14 @@ const props = withDefaults(defineProps<Props>(), {
   datePublished: '',
   location: '',
   imagePath: '',
-  caption: '',
   description: 'Text (50 words)',
   connection: 'Text (50 words)',
   primaryTag: '',
   secondaryTag: '',
   links: () => [],
   photos: () => [],
+  videos: () => [],
+  mediaDetails: () => [],
   audio: () => [],
   stringId: '',
 })
@@ -399,12 +378,6 @@ const secondaryTagList = computed<string[]>(() => {
 // (and the few catalog entries without photos) have none, so the carousel shows
 // its own "No image available" state rather than a broken /Solution_Photos URL.
 const galleryImages = computed(() => (Array.isArray(props.photos) ? props.photos : []))
-
-// Media caption can arrive as a string or an array; normalize to a string.
-const captionText = computed(() => {
-  const c = props.caption as unknown
-  return Array.isArray(c) ? c.join(' ') : ((c as string) || '')
-})
 
 // Community contributions (user-uploaded images + comments) for this project.
 const contributions = useContributionsStore()

@@ -5,6 +5,7 @@ import { defineStore } from 'pinia'
 import { reactive, ref } from 'vue'
 import type { Contribution, MediaItem } from './types/contribution'
 import { useAuthStore } from './auth'
+import { type CaseLink, cleanLinks } from '../composables/caseForm'
 
 /** Firestore collection that holds every user contribution. */
 const CONTRIBUTIONS_COLLECTION = 'contributions'
@@ -84,7 +85,7 @@ export const useContributionsStore = defineStore('contributions', () => {
    */
   async function addContribution(
     projectId: string,
-    payload: { comment: string, media: MediaItem[] },
+    payload: { comment: string, media: MediaItem[], links?: CaseLink[] },
   ): Promise<void> {
     if (!projectId)
       throw new Error('addContribution: projectId is required')
@@ -97,6 +98,7 @@ export const useContributionsStore = defineStore('contributions', () => {
       projectId,
       comment: payload.comment,
       media: payload.media,
+      links: cleanLinks(payload.links),
       userId,
       // New contributions wait for a moderator before they go public.
       approved: false,
@@ -137,6 +139,7 @@ export const useContributionsStore = defineStore('contributions', () => {
           projectId: data.projectId,
           comment: data.comment || '',
           media: Array.isArray(data.media) ? data.media : [],
+          links: cleanLinks(data.links),
           userId: data.userId || 'anonymous',
           approved: data.approved === true,
           // serverTimestamp resolves to a Firestore Timestamp; normalize to ISO.
@@ -173,6 +176,7 @@ export const useContributionsStore = defineStore('contributions', () => {
             projectId: data.projectId,
             comment: data.comment || '',
             media: Array.isArray(data.media) ? data.media : [],
+            links: cleanLinks(data.links),
             userId: data.userId || 'anonymous',
             approved: false,
             createdAt: data.createdAt?.toDate?.().toISOString?.() || '',

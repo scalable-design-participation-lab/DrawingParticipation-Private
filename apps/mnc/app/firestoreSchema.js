@@ -22,7 +22,7 @@ const firestoreSchema = {
       comment: 'string',
       // Uploaded media. Files live in Firebase Storage under
       // `contributions/<projectId>/<timestamp>-<filename>`; only the metadata
-      // is stored here. Images for now; `kind: "video"` is reserved for later.
+      // is stored here.
       media: [
         {
           url: 'string', // public Firebase Storage download URL
@@ -30,9 +30,13 @@ const firestoreSchema = {
           name: 'string', // original file name
           size: 0, // bytes
           contentType: 'string', // MIME type, e.g. "image/png"
-          kind: 'image', // 'image' | 'video'
+          kind: 'image', // 'image' | 'audio' | 'video'
+          caption: 'string', // what it shows (images and videos)
+          credit: 'string', // who made it / where it comes from
         },
       ],
+      // Source links (http/https only).
+      links: [{ label: 'string', url: 'string' }],
       // Author id; "anonymous" until auth (base/layers/auth) is wired in.
       userId: 'string',
       // Firestore serverTimestamp() set on write.
