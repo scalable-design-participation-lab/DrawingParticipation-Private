@@ -20,10 +20,13 @@
       <MncMapLayer :key="mncLayerKey" @toggle-icon-details="handleShowQuickLook" />
 
       <!-- Quick Look. autoPan nudges the map so the whole card is visible when a
-           pin sits near the bottom/edge (otherwise the card would be clipped). -->
+           pin sits near the bottom/edge (otherwise the card would be clipped).
+           OpenLayers prepends new overlays, which puts the card behind the pins;
+           the z-index keeps it above them and the zoom buttons (1500). -->
       <ol-overlay
         v-if="showQuickLook && !isMobile && quickLookCenter"
         :position="quickLookCenter"
+        class-name="ol-overlay-container ol-selectable z-[2000]"
         positioning="top-left"
         :auto-pan="{ animation: { duration: 300 }, margin: 24 }"
       >
@@ -36,7 +39,6 @@
           :date-published="selectedFeature.properties?.date || ''"
           :imagePath="selectedFeature.properties?.photos?.[0] || ''"
           :location="lf(selectedFeature.properties, 'location', selectedFeature.properties?.location || '')"
-          :caption="selectedFeature.properties?.mediaCaptions || ''"
           :primary-tag="selectedFeature.properties?.primaryTag || ''"
           @click-expand="handleExpandedPopup"
           @click-close="handleCloseQuickLook"
@@ -67,7 +69,8 @@
     :photos="selectedFeature.properties?.photos || []"
     :audio="selectedFeature.properties?.audio || []"
     :location="lf(selectedFeature.properties, 'location', selectedFeature.properties?.location || '')"
-    :caption="selectedFeature.properties?.mediaCaptions || ''"
+    :videos="selectedFeature.properties?.videos || []"
+    :media-details="selectedFeature.properties?.mediaDetails || []"
     :description="lf(selectedFeature.properties, 'description', selectedFeature.properties?.description || '')"
     :connection="lf(selectedFeature.properties, 'mncConnection', selectedFeature.properties?.mncConnection || '')"
     :primary-tag="selectedFeature.properties?.primaryTag || 'N/A'"

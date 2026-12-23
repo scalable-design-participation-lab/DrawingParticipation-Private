@@ -119,7 +119,7 @@ function toggleState() {
 
           <div class="flex-1 min-w-0">
             <p class="font-bold text-gray-900 dark:text-white text-sm leading-tight">{{ lf(p, 'title', feature.comment) }}</p>
-            <p v-if="p?.primaryTag" class="text-xs text-teal-500 mt-1 font-medium">{{ tagLabel(p.primaryTag) }}</p>
+            <p v-if="p?.primaryTag" class="text-xs text-teal-500 mt-1 font-medium">{{ [p.primaryTag, ...(p.secondaryTags || [])].map(tagLabel).join(' · ') }}</p>
             <p class="text-xs text-gray-500 dark:text-gray-400 mt-2 line-clamp-3">
               {{ lf(p, 'shortDesc', p?.shortDesc) || lf(p, 'description', p?.description) }}
             </p>
@@ -187,13 +187,16 @@ function toggleState() {
           <p class="whitespace-pre-line text-white text-sm leading-relaxed mt-3">{{ lf(p, 'description', p?.description) }}</p>
         </div>
 
-        <!-- Photo carousel with white border -->
-        <div
+        <PhotoCarousel
           v-if="galleryImages.length"
-          class="overflow-hidden rounded-2xl border-2 border-white"
-        >
-          <PhotoCarousel :images="galleryImages" :alt="feature.comment" height="320px" />
-        </div>
+          :images="galleryImages"
+          :details="p?.mediaDetails"
+          :alt="feature.comment"
+          height="320px"
+          class="text-white"
+        />
+
+        <EntryVideos v-if="p?.videos?.length" :videos="p.videos" :details="p.mediaDetails" class="text-white" />
 
         <!-- Voice notes recorded with the entry -->
         <div v-if="voiceNotes.length" class="space-y-2">
@@ -249,24 +252,7 @@ function toggleState() {
               :key="c.id"
               class="rounded-xl bg-white/15 p-3"
             >
-              <div v-if="c.media.length" class="mb-2 grid grid-cols-3 gap-1.5">
-                <template v-for="(m, mi) in c.media" :key="mi">
-                  <audio
-                    v-if="m.kind === 'audio'"
-                    :src="m.url"
-                    controls
-                    class="col-span-3 w-full"
-                  />
-                  <a
-                    v-else
-                    :href="m.url"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <img :src="m.url" :alt="m.name" loading="lazy" decoding="async" class="h-16 w-full rounded object-cover" />
-                  </a>
-                </template>
-              </div>
+              <ContributionMedia :contribution="c" class="mb-2 text-white" />
               <p v-if="c.comment" class="text-xs text-white">{{ c.comment }}</p>
 
               <!-- Moderator: pending badge + approve/delete -->

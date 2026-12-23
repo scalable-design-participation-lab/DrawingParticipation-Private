@@ -272,27 +272,7 @@ async function removeC(c: Contribution) {
         <!-- Show the media itself, not just a count: a moderator has to be able
              to hear a voice comment (and see a photo) before approving it.
              @click.stop keeps the card's flyTo from firing on the controls. -->
-        <div v-if="c.media.length" class="mt-2 space-y-1.5">
-          <template v-for="(m, mi) in c.media" :key="mi">
-            <audio
-              v-if="m.kind === 'audio'"
-              :src="m.url"
-              controls
-              class="h-8 w-full"
-              @click.stop
-            />
-            <a
-              v-else
-              :href="m.url"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="block"
-              @click.stop
-            >
-              <img :src="m.url" :alt="m.name" loading="lazy" decoding="async" class="h-16 w-full rounded object-cover" />
-            </a>
-          </template>
-        </div>
+        <ContributionMedia :contribution="c" class="mt-2 text-gray-600 dark:text-gray-300" @click.stop />
         <div class="mt-2 flex gap-2">
           <UButton size="xs" color="primary" @click.stop="approveC(c)">{{ $t('mod.approve') }}</UButton>
           <UButton size="xs" color="red" variant="soft" @click.stop="removeC(c)">{{ $t('mod.delete') }}</UButton>

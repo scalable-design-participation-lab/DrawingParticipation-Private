@@ -49,7 +49,10 @@
     "beFirst": "Be the first to add one",
     "prevPhoto": "Previous photo",
     "nextPhoto": "Next photo",
-    "goToPhoto": "Go to photo {n}"
+    "goToPhoto": "Go to photo {n}",
+    "expand": "View full size",
+    "closeFull": "Close full-size view",
+    "credit": "Credit: {credit}"
   },
   "add": {
     "title": "Add an entry",
@@ -107,8 +110,8 @@
     "noImage": "No image available"
   },
   "upload": {
-    "clickToSelect": "Click to select photos or audio",
-    "hint": "Photos or audio · up to 10 MB each",
+    "clickToSelect": "Click to select photos, videos or audio",
+    "hint": "Photos or audio up to 10 MB each · videos up to 100 MB",
     "commentPlaceholder": "Write a comment",
     "publicNote": "Anything you add is shown publicly on this project.",
     "close": "Close",
@@ -201,7 +204,7 @@
     "errAction": "That action failed. Please try again."
   },
   "contribute": {
-    "title": "Share a Project",
+    "title": "Share a Case",
     "thankYou": "Thank you",
     "received": "Your submission has been received and will be reviewed by our team.",
     "inTouch": "We will be in touch and contact you soon!",
@@ -212,25 +215,33 @@
     "submit": "Submit",
     "voiceHint": "(You can type or record a voice note)",
     "step1": {
-      "prompt": "What's the creation? Where does it happen?",
-      "placeholder": "Enter location here or tap to drop pin in map",
+      "prompt": "Give a title to your case.",
+      "placeholder": "Type a city and pick it from the list",
       "dropPin": "Tap to drop a pin on the map",
       "pinDropped": "Pin dropped ({coord})",
       "confirmPinPrompt": "Here's your dropped pin — does the location look right?",
       "movePin": "Not quite right? Tap to choose a different spot",
-      "dateLabel": "When did this event happen?",
-      "noResults": "No matching places found"
+      "dateLabel": "What year did it happen?",
+      "noResults": "No matching places found",
+      "themesLabel": "Themes (choose one or more)",
+      "locationLabel": "Where does it happen? (one city and country)",
+      "pickCity": "Choose one specific city from the list, or drop a pin on the map.",
+      "locating": "Finding the city and country…",
+      "noCity": "We could not find a city and country for this pin. Move it, or search for the city by name.",
+      "yearPlaceholder": "e.g. 2018",
+      "yearInvalid": "Enter a four-digit year, no later than {max}."
     },
     "step2": {
       "prompt": "Briefly describe your example of Mobile Networked Creativity:",
-      "placeholder": "What it does…\nHow it works…\nWho uses it…\nWhen it works…"
+      "placeholder": "What's the community context?\nWhat is the technology or platform, and how was it repurposed?\nHow has the case unfolded?\nWhat was the impact on the community?"
     },
     "step3": {
       "prompt": "Why is this a good example of Mobile Networked Creativity?",
       "placeholder": "Is this solving a problem? What problem…\nIs this a cheaper solution? Why is it cheaper…\nIs this something nobody else is doing?\nIs this bringing the community together?\nOther reasons…"
     },
     "step4": {
-      "prompt": "Do you have any images or videos to illustrate your example above? If so, please upload it here:"
+      "prompt": "Do you have any images or videos to illustrate your example above? If so, please upload it here:",
+      "rights": "I confirm that I have the right to share these files, or that they are open source / under a Creative Commons license."
     },
     "step5": {
       "prompt": "Do you want your personal information connected to your submission?",
@@ -242,14 +253,21 @@
       "country": "Country",
       "city": "City",
       "privacy": "Your example and any media may be shown publicly on the map. Your name is shown only if you choose \"Yes\" above. Your email is used only so we can contact you — it is never shown publicly."
-    }
+    },
+    "wordCount": "{n} / {max} words",
+    "tooLong": "Please shorten this to {max} words or fewer.",
+    "uploading": "Uploading your files… {percent}%",
+    "keepOpen": "Please keep this page open until the upload finishes.",
+    "uploadFailed": "Your case was sent, but these files could not be uploaded: {files}"
   },
   "fileUpload": {
     "prompt": "Select a file or drag and drop here",
-    "hint": "Photos or audio, file size no more than 10 MB",
+    "hint": "Photos or audio up to 10 MB each, videos up to 100 MB",
     "removeFile": "Remove file",
     "tooLarge": "\"{name}\" is larger than {max} MB.",
-    "unsupported": "\"{name}\" is not a supported file type."
+    "unsupported": "\"{name}\" is not a supported file type.",
+    "caption": "Caption — what does it show?",
+    "credit": "Credit — who made it, or where is it from?"
   },
   "voice": {
     "record": "Record a voice note",
@@ -295,5 +313,14 @@
         "description": "Creative and cultural practices carried through mobile networks."
       }
     }
+  },
+  "sources": {
+    "title": "Sources",
+    "hint": "Links to articles, videos and other references. They appear under “Learn More”.",
+    "url": "Link (https://…)",
+    "label": "Title of the source (optional)",
+    "add": "Add a link",
+    "remove": "Remove link",
+    "invalid": "Enter a full web address, such as https://example.org/article"
   }
 }

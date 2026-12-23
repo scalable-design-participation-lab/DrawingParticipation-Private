@@ -57,7 +57,9 @@ export const useFilterStore = defineStore('filter', () => {
   }
 
   function isFeatureVisible(feature: Feature): boolean {
-    return isTagVisible((feature.properties as any)?.primaryTag)
+    // An entry can carry several themes — any visible one keeps it on the map.
+    const p = feature.properties as any
+    return isTagVisible(p?.primaryTag) || !!p?.secondaryTags?.some?.((t: string) => visibleTags.value.has(t))
   }
 
   // The filter panel and the flat list share the same screen slot, so opening

@@ -6,22 +6,28 @@ import ContributeFileUpload from './ContributeFileUpload.vue'
 import { PRIMARY_TAGS } from '../../stores/filter'
 import { useLocalizedEntry } from '../../composables/useLocalizedEntry'
 import { useIsMobile } from '../../composables/useIsMobile'
+import { type CaseLink, WORD_LIMITS, cleanLinks, countWords, isBadLink } from '../../composables/caseForm'
+import type { UploadItem } from '../../stores/types/contribution'
 
 /**
- * Mobile "Share a Project" flow — a 5-step wizard plus a thank-you screen,
+ * Mobile "Share a Case" flow — a 5-step wizard plus a thank-you screen,
  * launched from the bottom-nav "+" button.
  *
  * A submission IS a map entry: on submit the parent persists it as a pending
  * `userSolutions` doc (title + theme + location + the research answers), drops
  * the author's pending pin, and it goes through the same moderator review queue
  * as a desktop-added entry. Personal contact info is stored separately, admin-
- * only. Step 1 (title + theme + a pin, from a map tap or a place search) is
+ * only. Step 1 (title + themes + one city, from a map tap or a place search) is
  * required; the rest is optional.
  */
 const props = defineProps<{
   // A coordinate (EPSG:3857) captured when the user taps the map to drop a pin.
   // The parent feeds it back in after the location-picking interaction.
   pickedCoordinate?: [number, number] | null
+  // Upload state of the submission just sent (the parent does the uploading).
+  sending?: boolean
+  progress?: number
+  failedUploads?: string[]
 }>()
 
 const emit = defineEmits<{
@@ -35,7 +41,9 @@ const emit = defineEmits<{
 
 interface ContributePayload {
   title: string
+  // The first theme decides the pin's icon and color; the rest are extra tags.
   primaryTag: string
+  secondaryTags: string[]
   location: string
   coordinate: [number, number] | null
   example: string
@@ -46,8 +54,10 @@ interface ContributePayload {
   email: string
   country: string
   city: string
+  links: CaseLink[]
+  mediaRights: boolean
   files: {
-    media: File[]
+    media: UploadItem[]
     voiceExample: File[]
     voiceWhy: File[]
   }
@@ -65,9 +75,11 @@ const submitted = ref(false)
 // before the title/theme form, so the user can check the placement first.
 const confirmingPin = ref(false)
 
-const form = reactive({
+const emptyForm = () => ({
   title: '',
-  primaryTag: '',
+  themes: [] as string[],
+  // Always "City, Country", and always set together with `coordinate`: it only
+  // ever comes from a search result or a geocoded pin, never from free text.
   location: '',
   coordinate: null as [number, number] | null,
   example: '',
@@ -78,51 +90,72 @@ const form = reactive({
   email: '',
   country: '',
   city: '',
+  links: [{ label: '', url: '' }] as CaseLink[],
+  mediaRights: false,
 })
+const form = reactive(emptyForm())
 
-// Theme options (pick an existing one or type to create a new one). The VALUE
+// Theme options (pick existing ones or type to create a new one). The VALUE
 // stays the English key — it is what gets stored on the entry and filtered on —
 // while the label follows the UI language.
-const themes = ref<string[]>([...PRIMARY_TAGS])
-const themeOptions = computed(() => {
-  const list = themes.value.map(t => ({ label: tagLabel(t), value: t }))
-  // A theme the user typed is set on the model directly, without going through
-  // the list — keep an option for it or the field would render as empty.
-  if (form.primaryTag && !themes.value.includes(form.primaryTag))
-    list.push({ label: form.primaryTag, value: form.primaryTag })
-  return list
-})
-// USelectMenu hands back the raw query for a plain option list and an object
-// once option-attribute/value-attribute are set — accept both shapes.
-function onCreateTheme(option: string | { label?: string, value?: string }) {
-  const newTheme = (typeof option === 'string' ? option : option?.value ?? option?.label ?? '').trim()
-  if (!newTheme)
-    return
-  if (!themes.value.includes(newTheme))
-    themes.value.push(newTheme)
-  form.primaryTag = newTheme
+const themeOptions = computed(() =>
+  [...new Set<string>([...PRIMARY_TAGS, ...form.themes])].map(value => ({ label: tagLabel(value), value })),
+)
+// USelectMenu adds a newly typed theme to the model as an object instead of a
+// plain value — bring everything back to unique, trimmed strings.
+function onThemesChange(selected: (string | { label?: string, value?: string })[]) {
+  const names = selected.map(o => (typeof o === 'string' ? o : o.value ?? o.label ?? '').trim())
+  form.themes = [...new Set(names.filter(Boolean))]
 }
 
-// Step 1 is the entry's required core: a title, a theme, and a dropped pin.
-const step1Valid = computed(() =>
-  form.title.trim().length > 0 && form.primaryTag.length > 0 && !!form.coordinate,
+const thisYear = new Date().getFullYear()
+const yearValid = computed(() =>
+  !form.date || (/^[1-9]\d{3}$/.test(form.date) && Number(form.date) <= thisYear),
 )
 
+// Step 1 is the entry's required core: a title, a theme, and a located pin.
+const step1Valid = computed(() =>
+  form.title.trim().length > 0 && form.themes.length > 0 && !!form.coordinate && !!form.location && yearValid.value,
+)
+
+const exampleWords = computed(() => countWords(form.example))
+const whyWords = computed(() => countWords(form.why))
+
+// Whether the current step's answers allow moving on.
+const canAdvance = computed(() => {
+  switch (step.value) {
+    // The pin-confirm screen's Next only dismisses it.
+    case 1: return confirmingPin.value || step1Valid.value
+    case 2: return exampleWords.value <= WORD_LIMITS.description
+    case 3: return whyWords.value <= WORD_LIMITS.connection
+    case 4: return (!files.media.length || form.mediaRights) && !form.links.some(isBadLink)
+    default: return true
+  }
+})
+
 const files = reactive({
-  media: [] as File[],
+  media: [] as UploadItem[],
   // Voice notes recorded in place of typing (steps 2 and 3).
   voiceExample: [] as File[],
   voiceWhy: [] as File[],
 })
 
-// Human-readable place for the dropped pin (reverse-geocoded); shown instead of
-// raw coordinates, which mean nothing to a user.
-const pinPlace = ref('')
+// Text in the location box. Only a picked result or a located pin becomes
+// `form.location`; typed text alone never does.
+const placeQuery = ref('')
+const pinStatus = ref<'idle' | 'locating' | 'failed'>('idle')
+
+function setPlace(location: string, coordinate: [number, number]) {
+  form.location = location
+  form.coordinate = coordinate
+  placeQuery.value = location
+}
 
 // Reverse-geocode the dropped point into "City, Country" (OpenStreetMap
-// Nominatim, no key). Fills the editable location field and the confirmation.
+// Nominatim, no key). Remote places have no city: use the nearest named area.
 async function resolvePlace(coord: [number, number]) {
-  pinPlace.value = ''
+  pinStatus.value = 'locating'
+  let location = ''
   try {
     const [lon, lat] = toLonLat(coord)
     const res = await fetch(
@@ -130,32 +163,30 @@ async function resolvePlace(coord: [number, number]) {
     )
     if (res.ok) {
       const a = (await res.json())?.address || {}
-      const city = a.city || a.town || a.village || a.county || a.state || ''
-      const country = a.country || ''
-      const label = [city, country].filter(Boolean).join(', ')
-      if (label) {
-        pinPlace.value = label
-        if (!form.location.trim())
-          form.location = label
-      }
+      const city = a.city || a.town || a.village || a.municipality || a.county || a.state
+      if (city && a.country)
+        location = [...new Set([city, a.country])].join(', ')
     }
   }
   catch {
-    // Offline / rate-limited: the user can still type the location manually.
+    // Offline / rate-limited: the user can still search for the city by name.
   }
+  // Another pin or a search pick replaced this one while the request ran.
+  if (form.coordinate !== coord)
+    return
+  pinStatus.value = location ? 'idle' : 'failed'
+  if (location)
+    setPlace(location, coord)
 }
 
-// Place search for the location field (Mapbox geocoding — the same account
+// City search for the location field (Mapbox geocoding — the same account
 // that serves the base map, and it allows search-as-you-type). Picking a result
 // sets the entry's pin, so typing a place works without dropping one on the map.
-interface PlaceResult { label: string, coordinate: [number, number] }
+interface PlaceResult { label: string, location: string, coordinate: [number, number] }
 const placeResults = ref<PlaceResult[]>([])
 const placeSearched = ref(false)
 const placeOpen = ref(false)
 const placeActive = ref(-1)
-// The location text came from a search pick (not typed) — a later map-dropped
-// pin should replace it rather than leave another place's name on the entry.
-let locationFromSearch = false
 let placeTimer: ReturnType<typeof setTimeout> | undefined
 let placeAbort: AbortController | undefined
 
@@ -165,8 +196,9 @@ async function searchPlaces(query: string) {
   placeAbort?.abort()
   placeAbort = new AbortController()
   try {
+    // place + locality = cities, towns and villages; no countries or regions.
     const res = await fetch(
-      `https://api.mapbox.com/search/geocode/v6/forward?q=${encodeURIComponent(query)}&autocomplete=true&limit=5&language=${locale.value || 'en'}&access_token=${mapboxToken}`,
+      `https://api.mapbox.com/search/geocode/v6/forward?q=${encodeURIComponent(query)}&autocomplete=true&limit=5&types=place,locality&language=${locale.value || 'en'}&access_token=${mapboxToken}`,
       { signal: placeAbort.signal },
     )
     if (!res.ok)
@@ -175,12 +207,18 @@ async function searchPlaces(query: string) {
     const seen = new Set<string>()
     placeResults.value = features.flatMap((f: any) => {
       const p = f.properties || {}
+      const country = p.context?.country?.name
       const label = p.full_address || [p.name, p.place_formatted].filter(Boolean).join(', ')
       const [lon, lat] = f.geometry?.coordinates || []
-      if (!label || seen.has(label) || typeof lon !== 'number' || typeof lat !== 'number')
+      if (!p.name || !country || seen.has(label) || typeof lon !== 'number' || typeof lat !== 'number')
         return []
       seen.add(label)
-      return [{ label, coordinate: fromLonLat([lon, lat]) as [number, number] }]
+      return [{
+        label,
+        // City-states ("Singapore") share one name for both.
+        location: [...new Set([p.name, country])].join(', '),
+        coordinate: fromLonLat([lon, lat]) as [number, number],
+      }]
     })
     placeSearched.value = true
     placeActive.value = -1
@@ -190,10 +228,8 @@ async function searchPlaces(query: string) {
   }
 }
 
-// Only real typing searches (v-model writes from the reverse geocoder don't
-// fire this), debounced so each keystroke isn't a request.
+// Only real typing searches, debounced so each keystroke isn't a request.
 function onLocationInput(value: string) {
-  locationFromSearch = false
   clearTimeout(placeTimer)
   const query = value.trim()
   if (query.length < 3) {
@@ -206,11 +242,16 @@ function onLocationInput(value: string) {
   placeTimer = setTimeout(() => searchPlaces(query), 300)
 }
 
+// Leaving the box without picking: go back to the confirmed place, if any.
+function onLocationBlur() {
+  placeOpen.value = false
+  if (form.location)
+    placeQuery.value = form.location
+}
+
 function selectPlace(place: PlaceResult) {
-  form.location = place.label
-  locationFromSearch = true
-  pinPlace.value = place.label
-  form.coordinate = place.coordinate
+  setPlace(place.location, place.coordinate)
+  pinStatus.value = 'idle'
   placeOpen.value = false
   placeResults.value = []
   placeSearched.value = false
@@ -243,12 +284,9 @@ function onLocationKeydown(e: KeyboardEvent) {
 // set and labeled, so it skips the reverse lookup and the confirm screen.
 watch(() => props.pickedCoordinate, (coord) => {
   if (coord && !(coord[0] === form.coordinate?.[0] && coord[1] === form.coordinate?.[1])) {
-    if (locationFromSearch) {
-      form.location = ''
-      locationFromSearch = false
-    }
-    form.coordinate = coord
-    resolvePlace(coord)
+    setPlace('', coord)
+    // Read it back: resolvePlace compares against the form's own reference.
+    resolvePlace(form.coordinate!)
     confirmingPin.value = true
   }
 }, { immediate: true })
@@ -262,15 +300,14 @@ const isMapStep = computed(() => step.value === 1 && !submitted.value)
 const mapCard = computed(() => isMobile.value && isMapStep.value)
 
 function next() {
+  if (!canAdvance.value)
+    return
   // The pin-confirm screen's Next just dismisses it — it doesn't advance the
   // step, since the title/theme form underneath still needs filling in.
   if (step.value === 1 && confirmingPin.value) {
     confirmingPin.value = false
     return
   }
-  // Can't leave step 1 without the entry's required core (title/theme/pin).
-  if (step.value === 1 && !step1Valid.value)
-    return
   if (step.value < TOTAL_STEPS)
     step.value += 1
 }
@@ -281,9 +318,12 @@ function back() {
 }
 
 function submit() {
+  // Prefer a curated theme as the primary one: it carries the pin's icon.
+  const primaryTag = form.themes.find(t => (PRIMARY_TAGS as readonly string[]).includes(t)) ?? form.themes[0]!
   emit('submit', {
     title: form.title,
-    primaryTag: form.primaryTag,
+    primaryTag,
+    secondaryTags: form.themes.filter(t => t !== primaryTag),
     location: form.location,
     coordinate: form.coordinate,
     example: form.example,
@@ -294,6 +334,8 @@ function submit() {
     email: form.email,
     country: form.country,
     city: form.city,
+    links: cleanLinks(form.links),
+    mediaRights: form.mediaRights,
     files: {
       media: [...files.media],
       voiceExample: [...files.voiceExample],
@@ -306,30 +348,17 @@ function submit() {
 function reset() {
   step.value = 1
   submitted.value = false
-  locationFromSearch = false
+  placeQuery.value = ''
+  placeSearched.value = false
+  placeResults.value = []
+  pinStatus.value = 'idle'
   confirmingPin.value = false
-  Object.assign(form, {
-    title: '',
-    primaryTag: '',
-    location: '',
-    coordinate: null,
-    example: '',
-    why: '',
-    date: '',
-    connectInfo: null,
-    fullName: '',
-    email: '',
-    country: '',
-    city: '',
-  })
+  Object.assign(form, emptyForm())
   files.media = []
   files.voiceExample = []
   files.voiceWhy = []
 }
 
-function prettyCoord(coord: [number, number]): string {
-  return `${coord[0].toFixed(0)}, ${coord[1].toFixed(0)}`
-}
 </script>
 
 <template>
@@ -374,13 +403,29 @@ function prettyCoord(coord: [number, number]): string {
       <h3 class="mt-4 text-xl font-bold text-[#FB6D6D]">
         {{ $t('contribute.thankYou') }}
       </h3>
-      <p class="mt-6 max-w-xs text-sm text-[#A84A4A]">
-        {{ $t('contribute.received') }}
-      </p>
-      <p class="mt-2 max-w-xs text-sm text-[#A84A4A]">
-        {{ $t('contribute.inTouch') }}
+      <!-- The case is only saved once its files are up, so say so until then. -->
+      <div v-if="sending" class="mt-6 w-full max-w-xs space-y-2" role="status">
+        <UProgress :value="progress" color="red" />
+        <p class="text-sm text-[#A84A4A]">
+          {{ $t('contribute.uploading', { percent: progress ?? 0 }) }}
+        </p>
+        <p class="text-sm font-semibold text-[#A84A4A]">
+          {{ $t('contribute.keepOpen') }}
+        </p>
+      </div>
+      <template v-else>
+        <p class="mt-6 max-w-xs text-sm text-[#A84A4A]">
+          {{ $t('contribute.received') }}
+        </p>
+        <p class="mt-2 max-w-xs text-sm text-[#A84A4A]">
+          {{ $t('contribute.inTouch') }}
+        </p>
+      </template>
+      <p v-if="failedUploads?.length" class="mt-4 max-w-xs break-words text-sm font-semibold text-red-600" role="alert">
+        {{ $t('contribute.uploadFailed', { files: failedUploads.join(', ') }) }}
       </p>
       <UButton
+        v-if="!sending"
         class="mt-10 rounded-full px-6"
         :style="{ backgroundColor: '#C0392B', color: '#ffffff' }"
         @click="reset"
@@ -423,9 +468,15 @@ function prettyCoord(coord: [number, number]): string {
           <p class="text-sm font-semibold text-[#F26D6D]">
             {{ $t('contribute.step1.confirmPinPrompt') }}
           </p>
-          <p v-if="form.coordinate" class="flex items-center gap-1 text-xs text-emerald-600">
+          <p v-if="form.location" class="flex items-center gap-1 text-xs text-emerald-600">
             <UIcon name="i-heroicons-map-pin" class="h-4 w-4" />
-            {{ $t('contribute.step1.pinDropped', { coord: pinPlace || form.location || prettyCoord(form.coordinate) }) }}
+            {{ $t('contribute.step1.pinDropped', { coord: form.location }) }}
+          </p>
+          <p v-else-if="pinStatus === 'locating'" class="text-xs text-gray-500">
+            {{ $t('contribute.step1.locating') }}
+          </p>
+          <p v-else-if="pinStatus === 'failed'" class="text-xs text-red-500">
+            {{ $t('contribute.step1.noCity') }}
           </p>
           <button
             type="button"
@@ -442,28 +493,49 @@ function prettyCoord(coord: [number, number]): string {
           class="pointer-events-auto flex flex-col space-y-4"
           :class="mapCard ? 'rounded-2xl bg-white p-5 shadow-lg dark:bg-zinc-900' : ''"
         >
-          <p class="text-sm font-semibold text-[#F26D6D]">
+          <label for="contribute-title" class="text-sm font-semibold text-[#F26D6D]">
             {{ $t('contribute.step1.prompt') }}
-          </p>
+          </label>
           <UInput
+            id="contribute-title"
             v-model="form.title"
             :placeholder="$t('add.titlePlaceholder')"
             :ui="{ rounded: 'rounded-full' }"
           />
-          <USelectMenu
-            v-model="form.primaryTag"
-            :options="themeOptions"
-            value-attribute="value"
-            option-attribute="label"
-            searchable
-            creatable
-            :placeholder="$t('add.themePlaceholder')"
-            @create="onCreateTheme"
-          />
-          <!-- Location: type to search for a place, or drop a pin below. -->
-          <div class="relative">
+          <div class="space-y-1">
+            <p class="text-xs font-medium text-gray-500">
+              {{ $t('contribute.step1.themesLabel') }}
+            </p>
+            <USelectMenu
+              :model-value="form.themes"
+              :options="themeOptions"
+              value-attribute="value"
+              option-attribute="label"
+              multiple
+              searchable
+              creatable
+              @update:model-value="onThemesChange"
+            >
+              <template #label>
+                <span v-if="form.themes.length" class="flex flex-wrap gap-1">
+                  <span
+                    v-for="theme in form.themes"
+                    :key="theme"
+                    class="rounded-full bg-[#FCEAEA] px-2 py-0.5 text-xs text-gray-700"
+                  >{{ tagLabel(theme) }}</span>
+                </span>
+                <span v-else class="truncate text-gray-400">{{ $t('add.themePlaceholder') }}</span>
+              </template>
+            </USelectMenu>
+          </div>
+          <!-- Location: search for a city, or drop a pin below. -->
+          <div class="relative space-y-1">
+            <label for="contribute-location" class="text-xs font-medium text-gray-500">
+              {{ $t('contribute.step1.locationLabel') }}
+            </label>
             <UInput
-              v-model="form.location"
+              id="contribute-location"
+              v-model="placeQuery"
               :placeholder="$t('contribute.step1.placeholder')"
               :ui="{ rounded: 'rounded-full' }"
               autocomplete="off"
@@ -473,7 +545,7 @@ function prettyCoord(coord: [number, number]): string {
               @update:model-value="onLocationInput"
               @keydown="onLocationKeydown"
               @focus="placeOpen = true"
-              @blur="placeOpen = false"
+              @blur="onLocationBlur"
             />
             <ul
               v-if="placeOpen && placeSearched"
@@ -504,9 +576,18 @@ function prettyCoord(coord: [number, number]): string {
           >
             {{ $t('contribute.step1.dropPin') }}
           </button>
-          <p v-if="form.coordinate" class="flex items-center gap-1 text-xs text-emerald-600">
+          <p v-if="form.location" class="flex items-center gap-1 text-xs text-emerald-600">
             <UIcon name="i-heroicons-map-pin" class="h-4 w-4" />
-            {{ $t('contribute.step1.pinDropped', { coord: pinPlace || form.location || prettyCoord(form.coordinate) }) }}
+            {{ $t('contribute.step1.pinDropped', { coord: form.location }) }}
+          </p>
+          <p v-else-if="pinStatus === 'locating'" class="text-xs text-gray-500">
+            {{ $t('contribute.step1.locating') }}
+          </p>
+          <p v-else-if="pinStatus === 'failed'" class="text-xs text-red-500">
+            {{ $t('contribute.step1.noCity') }}
+          </p>
+          <p v-else-if="placeQuery.trim() && !placeOpen" class="text-xs text-red-500">
+            {{ $t('contribute.step1.pickCity') }}
           </p>
           <div class="space-y-1">
             <label for="contribute-date" class="text-xs font-medium text-gray-500">
@@ -514,10 +595,15 @@ function prettyCoord(coord: [number, number]): string {
             </label>
             <UInput
               id="contribute-date"
-              v-model="form.date"
-              type="date"
+              v-model.trim="form.date"
+              inputmode="numeric"
+              maxlength="4"
+              :placeholder="$t('contribute.step1.yearPlaceholder')"
               :ui="{ rounded: 'rounded-full' }"
             />
+            <p v-if="!yearValid" class="text-xs text-red-500">
+              {{ $t('contribute.step1.yearInvalid', { max: thisYear }) }}
+            </p>
           </div>
         </div>
 
@@ -529,11 +615,15 @@ function prettyCoord(coord: [number, number]): string {
           </p>
           <UTextarea
             v-model="form.example"
-            :rows="5"
+            :rows="8"
             :placeholder="$t('contribute.step2.placeholder')"
             :ui="{ rounded: 'rounded-2xl' }"
             class="contribute-textarea"
           />
+          <p class="text-right text-xs" :class="canAdvance ? 'text-gray-500' : 'font-semibold text-red-600'">
+            <template v-if="!canAdvance">{{ $t('contribute.tooLong', { max: WORD_LIMITS.description }) }}</template>
+            {{ $t('contribute.wordCount', { n: exampleWords, max: WORD_LIMITS.description }) }}
+          </p>
           <ContributeVoiceRecorder v-model="files.voiceExample" />
         </div>
 
@@ -550,15 +640,30 @@ function prettyCoord(coord: [number, number]): string {
             :ui="{ rounded: 'rounded-2xl' }"
             class="contribute-textarea"
           />
+          <p class="text-right text-xs" :class="canAdvance ? 'text-gray-500' : 'font-semibold text-red-600'">
+            <template v-if="!canAdvance">{{ $t('contribute.tooLong', { max: WORD_LIMITS.connection }) }}</template>
+            {{ $t('contribute.wordCount', { n: whyWords, max: WORD_LIMITS.connection }) }}
+          </p>
           <ContributeVoiceRecorder v-model="files.voiceWhy" />
         </div>
 
-        <!-- Step 4: Illustrative media -->
+        <!-- Step 4: Illustrative media + sources -->
         <div v-else-if="step === 4" class="space-y-4">
           <p class="text-sm font-semibold text-[#F26D6D]">
             {{ $t('contribute.step4.prompt') }}
           </p>
           <ContributeFileUpload v-model="files.media" />
+          <label v-if="files.media.length" class="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-200">
+            <input v-model="form.mediaRights" type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 accent-[#FB6D6D]">
+            {{ $t('contribute.step4.rights') }}
+          </label>
+          <div class="space-y-2 pt-2">
+            <p class="text-sm font-semibold text-[#F26D6D]">
+              {{ $t('sources.title') }}
+              <span class="mt-0.5 block text-xs font-normal text-gray-500">{{ $t('sources.hint') }}</span>
+            </p>
+            <LinkFields v-model="form.links" />
+          </div>
         </div>
 
         <!-- Step 5: Personal information -->
@@ -644,7 +749,7 @@ function prettyCoord(coord: [number, number]): string {
           v-if="step < TOTAL_STEPS"
           class="rounded-full px-6"
           :style="{ backgroundColor: '#C0392B', color: '#ffffff' }"
-          :disabled="step === 1 && !confirmingPin && !step1Valid"
+          :disabled="!canAdvance"
           @click="next"
         >
           {{ $t('contribute.next') }}

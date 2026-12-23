@@ -49,7 +49,10 @@
     "beFirst": "Seja o primeiro a adicionar uma",
     "prevPhoto": "Foto anterior",
     "nextPhoto": "Próxima foto",
-    "goToPhoto": "Ir para a foto {n}"
+    "goToPhoto": "Ir para a foto {n}",
+    "expand": "Ver em tamanho real",
+    "closeFull": "Fechar imagem em tamanho real",
+    "credit": "Crédito: {credit}"
   },
   "add": {
     "title": "Adicionar um registro",
@@ -107,8 +110,8 @@
     "noImage": "Nenhuma imagem disponível"
   },
   "upload": {
-    "clickToSelect": "Clique para selecionar fotos ou áudio",
-    "hint": "Fotos ou áudio · até 10 MB cada",
+    "clickToSelect": "Clique para selecionar fotos, vídeos ou áudio",
+    "hint": "Fotos ou áudio de até 10 MB cada · vídeos de até 100 MB",
     "commentPlaceholder": "Escreva um comentário",
     "publicNote": "Tudo o que você adicionar é exibido publicamente neste projeto.",
     "close": "Fechar",
@@ -201,7 +204,7 @@
     "errAction": "A ação falhou. Tente novamente."
   },
   "contribute": {
-    "title": "Compartilhe um projeto",
+    "title": "Compartilhe um caso",
     "thankYou": "Obrigado",
     "received": "Sua contribuição foi recebida e será analisada pela nossa equipe.",
     "inTouch": "Entraremos em contato com você em breve!",
@@ -212,25 +215,33 @@
     "submit": "Enviar",
     "voiceHint": "(Você pode digitar ou gravar uma nota de voz)",
     "step1": {
-      "prompt": "Qual é a criação? Onde ela acontece?",
-      "placeholder": "Digite o local aqui ou toque para marcar no mapa",
+      "prompt": "Dê um título ao seu caso.",
+      "placeholder": "Digite uma cidade e escolha na lista",
       "dropPin": "Toque para marcar um ponto no mapa",
       "pinDropped": "Ponto marcado ({coord})",
       "confirmPinPrompt": "Aqui está o ponto marcado — o local está correto?",
       "movePin": "Não está certo? Toque para escolher outro local",
-      "dateLabel": "Quando esse evento aconteceu?",
-      "noResults": "Nenhum local encontrado"
+      "dateLabel": "Em que ano aconteceu?",
+      "noResults": "Nenhum local encontrado",
+      "themesLabel": "Temas (escolha um ou mais)",
+      "locationLabel": "Onde acontece? (uma cidade e um país)",
+      "pickCity": "Escolha uma cidade específica na lista ou marque um ponto no mapa.",
+      "locating": "Buscando a cidade e o país…",
+      "noCity": "Não encontramos uma cidade e um país para este ponto. Mova-o ou busque a cidade pelo nome.",
+      "yearPlaceholder": "ex.: 2018",
+      "yearInvalid": "Digite um ano com quatro dígitos, até {max}."
     },
     "step2": {
       "prompt": "Descreva brevemente o seu exemplo de Criatividade Móvel em Rede:",
-      "placeholder": "O que faz…\nComo funciona…\nQuem usa…\nQuando funciona…"
+      "placeholder": "Qual é o contexto da comunidade?\nQual é a tecnologia ou plataforma e como ela foi reaproveitada?\nComo o caso se desenrolou?\nQual foi o impacto na comunidade?"
     },
     "step3": {
       "prompt": "Por que este é um bom exemplo de Criatividade Móvel em Rede?",
       "placeholder": "Isso resolve um problema? Qual problema…\nÉ uma solução mais barata? Por que é mais barata…\nÉ algo que ninguém mais está fazendo?\nIsso une a comunidade?\nOutros motivos…"
     },
     "step4": {
-      "prompt": "Você tem imagens ou vídeos para ilustrar o exemplo acima? Se sim, envie-os aqui:"
+      "prompt": "Você tem imagens ou vídeos para ilustrar o exemplo acima? Se sim, envie-os aqui:",
+      "rights": "Confirmo que tenho o direito de compartilhar estes arquivos ou que eles são de código aberto / têm licença Creative Commons."
     },
     "step5": {
       "prompt": "Você deseja vincular suas informações pessoais à sua contribuição?",
@@ -242,14 +253,21 @@
       "country": "País",
       "city": "Cidade",
       "privacy": "Seu exemplo e qualquer mídia podem ser exibidos publicamente no mapa. Seu nome é exibido apenas se você escolher \"Sim\" acima. Seu e-mail é usado apenas para que possamos entrar em contato — ele nunca é exibido publicamente."
-    }
+    },
+    "wordCount": "{n} / {max} palavras",
+    "tooLong": "Reduza o texto para no máximo {max} palavras.",
+    "uploading": "Enviando seus arquivos… {percent}%",
+    "keepOpen": "Mantenha esta página aberta até o envio terminar.",
+    "uploadFailed": "Seu caso foi enviado, mas não foi possível enviar estes arquivos: {files}"
   },
   "fileUpload": {
     "prompt": "Selecione um arquivo ou arraste e solte aqui",
-    "hint": "Fotos ou áudio, tamanho máximo de 10 MB",
+    "hint": "Fotos ou áudio de até 10 MB cada, vídeos de até 100 MB",
     "removeFile": "Remover arquivo",
     "tooLarge": "\"{name}\" excede {max} MB.",
-    "unsupported": "\"{name}\" não é um tipo de arquivo compatível."
+    "unsupported": "\"{name}\" não é um tipo de arquivo compatível.",
+    "caption": "Legenda — o que aparece aqui?",
+    "credit": "Crédito — quem fez ou de onde vem?"
   },
   "voice": {
     "record": "Gravar uma nota de voz",
@@ -295,5 +313,14 @@
         "description": "Práticas criativas e culturais transmitidas pelas redes móveis."
       }
     }
+  },
+  "sources": {
+    "title": "Fontes",
+    "hint": "Links para artigos, vídeos e outras referências. Eles aparecem em “Saiba mais”.",
+    "url": "Link (https://…)",
+    "label": "Título da fonte (opcional)",
+    "add": "Adicionar um link",
+    "remove": "Remover link",
+    "invalid": "Digite um endereço completo, como https://example.org/artigo"
   }
 }

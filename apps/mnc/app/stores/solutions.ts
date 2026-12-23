@@ -4,7 +4,8 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { fromLonLat, toLonLat } from 'ol/proj'
 import { useFeatureStore } from '@base/stores/features'
-import { Properties } from './types/store'
+import { type MediaDetail, Properties } from './types/store'
+import { type CaseLink, cleanLinks } from '../composables/caseForm'
 import { useFilterStore } from './filter'
 import { useAuthStore } from './auth'
 
@@ -21,9 +22,15 @@ export interface SolutionInput {
   coordinate: [number, number] // EPSG:3857 (map projection)
   // Optional richer fields from the "Join Our Research" flow.
   mncConnection?: string // "why is this a good example of MNC"
-  date?: string
+  date?: string // year only, e.g. "2018"
+  secondaryTags?: string[] // the themes beyond the first one
+  links?: CaseLink[] // sources, shown under "Learn More"
   photos?: string[] // uploaded photo URLs — the entry's own gallery
+  videos?: string[]
   audio?: string[] // recorded/uploaded voice-note URLs
+  mediaDetails?: MediaDetail[] // caption + credit per photo/video
+  // The uploader confirmed they may share the media (own rights or open license).
+  mediaRightsConfirmed?: boolean
 }
 
 /** Personal contact info from the "Join Our Research" step. Stored in a
@@ -94,8 +101,12 @@ export const useSolutionsStore = defineStore('solutions', () => {
     approved?: boolean
     mncConnection?: string
     date?: string
+    secondaryTags?: string[]
+    links?: CaseLink[]
     photos?: string[]
+    videos?: string[]
     audio?: string[]
+    mediaDetails?: MediaDetail[]
     i18n?: Properties['i18n']
   }) {
     if (features.some(f => (f.properties as any)?.string_id === s.string_id))
@@ -106,14 +117,15 @@ export const useSolutionsStore = defineStore('solutions', () => {
       s.shortDesc,
       s.description,
       s.mncConnection || '',
-      undefined,
+      s.mediaDetails,
       undefined,
       s.primaryTag,
-      undefined,
+      s.secondaryTags,
       s.string_id,
-      [],
+      cleanLinks(s.links),
       s.photos || [],
     )
+    properties.videos = s.videos || []
     properties.audio = s.audio || []
     properties.i18n = s.i18n
     // Mark pins that are still awaiting approval so the map can distinguish them.
@@ -150,8 +162,12 @@ export const useSolutionsStore = defineStore('solutions', () => {
       approved: false,
       mncConnection: input.mncConnection,
       date: input.date,
+      secondaryTags: input.secondaryTags,
+      links: input.links,
       photos: input.photos,
+      videos: input.videos,
       audio: input.audio,
+      mediaDetails: input.mediaDetails,
     })
     isPlacing.value = false
 
@@ -167,8 +183,13 @@ export const useSolutionsStore = defineStore('solutions', () => {
         // Optional richer fields (empty when added via the quick desktop form).
         mncConnection: input.mncConnection || '',
         date: input.date || '',
+        secondaryTags: input.secondaryTags || [],
+        links: cleanLinks(input.links),
         photos: input.photos || [],
+        videos: input.videos || [],
         audio: input.audio || [],
+        mediaDetails: input.mediaDetails || [],
+        mediaRightsConfirmed: input.mediaRightsConfirmed === true,
         lon,
         lat,
         userId: getAuth().currentUser?.uid || 'anonymous',
@@ -265,9 +286,14 @@ export const useSolutionsStore = defineStore('solutions', () => {
               coordinate: fromLonLat([data.lon, data.lat]) as [number, number],
               approved,
               mncConnection: data.mncConnection || '',
-              date: data.date || '',
+              // Entries from before the year-only field carry a full date.
+              date: String(data.date || '').replace(/^(\d{4})-\d{2}-\d{2}$/, '$1'),
+              secondaryTags: Array.isArray(data.secondaryTags) ? data.secondaryTags : [],
+              links: data.links,
               photos: Array.isArray(data.photos) ? data.photos : [],
+              videos: Array.isArray(data.videos) ? data.videos : [],
               audio: Array.isArray(data.audio) ? data.audio : [],
+              mediaDetails: Array.isArray(data.mediaDetails) ? data.mediaDetails : [],
               i18n: data.i18n,
             })
           })

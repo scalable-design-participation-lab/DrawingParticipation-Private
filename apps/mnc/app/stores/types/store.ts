@@ -9,6 +9,13 @@ export interface Link {
   url?: string
 }
 
+/** Caption + credit of one image or video, matched to it by URL. */
+export interface MediaDetail {
+  url: string
+  caption?: string
+  credit?: string
+}
+
 /**
  * Properties class for storing additional metadata about MNC features
  */
@@ -18,7 +25,7 @@ export class Properties {
   shortDesc?: string
   description?: string
   mncConnection?: string
-  mediaCaptions?: string[]
+  mediaDetails?: MediaDetail[]
   links?: Link[]
   primaryTag?: string
   secondaryTags?: string[]
@@ -32,6 +39,8 @@ export class Properties {
   // photos so image consumers never receive an audio URL. Assigned after
   // construction.
   audio?: string[]
+  // Video URLs, separate from photos for the same reason.
+  videos?: string[]
   // Per-locale translations of the text fields, written once at entry creation
   // (Cloud Function / backfill script) — display falls back to the original
   // text when a locale or field is missing. Assigned after construction.
@@ -46,7 +55,7 @@ export class Properties {
     shortDesc?: string,
     description?: string,
     mncConnection?: string,
-    mediaCaptions?: string[],
+    mediaDetails?: MediaDetail[],
     links?: Link[],
     primaryTag?: string,
     secondaryTags?: string[],
@@ -59,7 +68,7 @@ export class Properties {
     this.shortDesc = shortDesc
     this.description = description
     this.mncConnection = mncConnection
-    this.mediaCaptions = mediaCaptions
+    this.mediaDetails = mediaDetails
     this.links = links
     this.primaryTag = primaryTag
     this.secondaryTags = secondaryTags
